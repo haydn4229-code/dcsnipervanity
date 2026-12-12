@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zyx Gen</title>
+<style>
+:root{--bg:#050805;--fg:#b6ffc9;--dim:#4f7a5c;--g:#2dff7a;--r:#ff4d5e;--y:#ffd24a;--line:#12301b;--panel:#08110b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"JetBrains Mono","Cascadia Code",Consolas,monospace}
+body{display:flex;flex-direction:column;max-width:1100px;margin:0 auto;padding:12px}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+pre.logo{margin:0;color:var(--g);font-size:11px;line-height:1.1;text-shadow:0 0 8px rgba(45,255,122,.5)}
+.bar{display:flex;gap:18px;flex-wrap:wrap;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 0;margin:8px 0;color:var(--dim)}
+.bar b{color:var(--fg);font-weight:600}
+#out{flex:1;min-height:200px;overflow:auto;border:1px solid var(--line);background:var(--panel);padding:10px;white-space:pre-wrap;word-break:break-all}
+.ok{color:var(--g);text-shadow:0 0 6px rgba(45,255,122,.6)}.err{color:var(--r)}.warn{color:var(--y)}.dim{color:var(--dim)}.info{color:#7fd6ff}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px;align-items:end}
+label{display:block;color:var(--dim);font-size:12px}
+select,input,textarea,button{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);padding:6px 8px;border-radius:0}
+select:focus,input:focus,textarea:focus,button:focus-visible{outline:1px solid var(--g);border-color:var(--g)}
+button{cursor:pointer;color:var(--g);border-color:var(--g)}button:hover{background:var(--g);color:#000}
+button.stop{color:var(--r);border-color:var(--r)}button.stop:hover{background:var(--r);color:#000}
+button.ghost{color:var(--dim);border-color:var(--line)}button.ghost:hover{background:var(--line);color:var(--fg)}
+button:disabled{opacity:.35;pointer-events:none}
+dialog{background:var(--panel);color:var(--fg);border:1px solid var(--g);width:min(560px,94vw);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.8)}
+dialog h3{margin:0 0 10px;color:var(--g);font-size:14px}
+textarea{height:130px;resize:vertical}
+.row{margin-bottom:10px}.hide{display:none}
+.cur::after{content:"█";color:var(--g);animation:b 1s steps(1) infinite}@keyframes b{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cur::after{animation:none}}
+</style>
+</head>
+<body>
+<pre class="logo">███████╗██╗   ██╗██╗  ██╗     ██████╗ ███████╗███╗   ██╗
+╚══███╔╝╚██╗ ██╔╝╚██╗██╔╝    ██╔════╝ ██╔════╝████╗  ██║
+  ███╔╝  ╚████╔╝  ╚███╔╝     ██║  ███╗█████╗  ██╔██╗ ██║
+ ███╔╝    ╚██╔╝   ██╔██╗     ██║   ██║██╔══╝  ██║╚██╗██║
+███████╗   ██║   ██╔╝ ██╗    ╚██████╔╝███████╗██║ ╚████║
+╚══════╝   ╚═╝   ╚═╝  ╚═╝     ╚═════╝ ╚══════╝╚═╝  ╚═══╝</pre>
+<div class="bar">
+  <span>status <b id="st">idle</b></span><span>checked <b id="c">0</b></span><span>available <b id="a" class="ok">0</b></span>
+  <span>taken <b id="t">0</b></span><span>errors <b id="e">0</b></span><span>proxies <b id="p">0</b>/<b id="pt">0</b></span>
+</div>
+<div id="out" aria-live="polite"></div>
+
+<div class="ctl">
+  <div><label for="mode">target</label><select id="mode"><option value="vanity">discord.gg vanity</option><option value="username">discord username</option></select></div>
+  <div><label for="list">list</label><select id="list">
+    <option value="lc">every combo (3lc/4lc/5lc)</option><option value="brands">brands</option><option value="companies">companies</option>
+    <option value="words">uncommon words</option><option value="custom">custom list</option></select></div>
+  <div id="lenw"><label for="len">length</label><select id="len"><option value="3">3lc</option><option value="4" selected>4lc</option><option value="5">5lc</option></select></div>
+  <div id="letw"><label for="letters">charset</label><select id="letters"><option value="0">letters + digits</option><option value="1">letters only</option></select></div>
+  <div><label for="threads">threads</label><input id="threads" type="number" min="1" max="12" value="4"></div>
+  <div><button id="go">run</button></div>
+  <div><button id="stop" class="stop" disabled>stop</button></div>
+  <div><button id="set" class="ghost">settings</button></div>
+</div>
+<div class="row hide" id="cw" style="margin-top:8px"><label for="cwords">custom list (space, comma or newline separated)</label><textarea id="cwords" style="height:70px"></textarea></div>
+
+<dialog id="dlg">
+  <h3>$ zyx --settings</h3>
+  <div class="row"><label for="wh">discord webhook url (empty = print hits in terminal)</label><input id="wh" placeholder="https://discord.com/api/webhooks/..." autocomplete="off"></div>
+  <div class="row"><label for="dl">delay per request, ms</label><input id="dl" type="number" min="0" value="0"></div>
+  <div class="row"><label for="px">custom proxies, one per line (ip:port or user:pass@ip:port, http)</label><textarea id="px" spellcheck="false"></textarea></div>
+  <div class="ctl"><button id="save">save</button><button id="ref" class="ghost">reload base pool</button><button id="close" class="ghost">close</button></div>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id),out=$('out'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const LISTS={
+brands:'nike adidas puma gucci prada rolex apple google tesla spotify netflix amazon samsung sony nintendo xbox discord twitch reddit github figma notion slack zoom stripe shopify airbnb uber lyft tiktok snapchat pinterest oakley fendi chanel dior hermes lego ikea nvidia intel amd asus razer corsair logitech bose beats yeezy supreme vans converse fila reebok jordan monster redbull pepsi sprite fanta oreo doritos pringles cheetos visa paypal revolut klarna zara uniqlo burberry cartier tiffany omega seiko casio fitbit garmin gopro canon nikon leica'.split(' '),
+companies:'acme initech hooli umbrella cyberdyne tyrell soylent aperture blackmesa oscorp wayne stark wonka globex vandelay dunder pied piper massive dynamic nakatomi weyland yutani gringotts monarch abstergo shinra arasaka militech kiroshi nexus vertex apex zenith nimbus helix quantum fusion orbit vector matrix cipher pulse ember onyx cobalt argon neon carbon lithium titan atlas phoenix aether lumen nova sigma delta omega'.split(' '),
+words:'ephemeral liminal sonder petrichor eunoia ineffable halcyon serendipity mellifluous solitude nebulous quixotic ethereal evanescent labyrinth penumbra susurrus limerence aurora zephyr obsidian vellichor ataraxia hiraeth komorebi saudade wabisabi eldritch lacuna umbra cipher paradox vortex requiem oblivion enigma catalyst chimera abyss specter phantom mirage cascade dystopia elysian fathom gossamer ichor jubilee kismet lucid murmur nocturne onyx panacea quasar rhapsody solace tempest utopia verdant wraith xenon yonder zenith'.split(' ')};
+const BATCH=8;
+let pool=[],custom=[],cool=new Map(),rr=0,running=false,stats={checked:0,avail:0,taken:0,err:0};
+const store=(k,v)=>{try{if(v!==undefined)localStorage.setItem(k,v);return localStorage.getItem(k)||''}catch{return''}};
+function print(cls,msg){const d=document.createElement('div');d.className=cls;d.textContent=msg;out.appendChild(d);while(out.children.length>1500)out.removeChild(out.firstChild);out.scrollTop=out.scrollHeight}
+const usable=()=>{const n=Date.now();return[...custom,...pool].filter(p=>(cool.get(p)||0)<n)};
+function pickN(n){const u=usable();if(!u.length)return[];return Array.from({length:n},()=>u[rr++%u.length])}
+function render(){$('c').textContent=stats.checked;$('a').textContent=stats.avail;$('t').textContent=stats.taken;$('e').textContent=stats.err;$('p').textContent=usable().length;$('pt').textContent=pool.length+custom.length;$('st').textContent=running?'running':'idle';$('go').disabled=running;$('stop').disabled=!running}
+function ui(){const l=$('list').value;$('lenw').classList.toggle('hide',l!=='lc');$('letw').classList.toggle('hide',l!=='lc');$('cw').classList.toggle('hide',l!=='custom')}
+$('list').onchange=ui;ui();
+$('wh').value=store('wh');$('dl').value=store('dl')||0;$('px').value=store('px');
+const parseProxies=t=>[...new Set(t.split(/\r?\n/).map(l=>l.trim().replace(/^https?:\/\//,'')).filter(l=>/^([\w.-]+:[\w.-]+@)?[\w.-]+:\d{2,5}$/.test(l)))];
+async function loadBase(){print('dim','> pulling base proxy pool...');try{const j=await(await fetch('/api/proxies')).json();pool=j.proxies||[];cool.clear();print(pool.length?'ok':'warn',`[proxy] base pool: ${pool.length} loaded`+(pool.length<2500?' (target 2500; sources returned fewer)':''))}catch{print('err','[proxy] could not load base pool')}render()}
+function makeGen(list,len,letters,words){
+  if(list==='lc'){const cs=letters?'abcdefghijklmnopqrstuvwxyz':'abcdefghijklmnopqrstuvwxyz0123456789',B=BigInt(cs.length),N=B**BigInt(len);let i=0n;
+    return{total:Number(N),next(){if(i>=N)return null;let x=(i++*1000003n)%N,s='';for(let k=0;k<len;k++){s=cs[Number(x%B)]+s;x/=B}return s}}}
+  const a=list==='custom'?words:LISTS[list];let i=0;return{total:a.length,next(){return i<a.length?a[i++]:null}}}
+const clean=(s,m)=>s.toLowerCase().replace(m==='vanity'?/[^a-z0-9-]/g:/[^a-z0-9_.]/g,'');
+async function run(){
+  if(running)return;
+  const mode=$('mode').value,list=$('list').value,len=+$('len').value,webhook=$('wh').value.trim(),delay=+$('dl').value||0;
+  const threads=Math.min(Math.max(+$('threads').value||4,1),12);
+  const gen=makeGen(list,len,$('letters').value==='1',$('cwords').value.split(/[\s,]+/).filter(Boolean));
+  if(!gen.total)return print('err','list is empty');
+  stats={checked:0,avail:0,taken:0,err:0};running=true;render();
+  print('info',`> run mode=${mode} list=${list}${list==='lc'?len+'lc':''} total=${gen.total.toLocaleString()} threads=${threads} proxies=${usable().length} output=${webhook?'webhook':'terminal'}`);
+  const retry=[];let inflight=0;
+  const next=()=>{const b=[];while(b.length<BATCH){let it=retry.shift();if(!it){const raw=gen.next();if(raw===null)break;const name=clean(raw,mode);if(name.length<2||name.length>32)continue;it={name,tries:0}}b.push(it)}return b};
+  const requeue=it=>{if(++it.tries<4)retry.push(it);else stats.err++};
+  const tick=setInterval(render,500);
+  const worker=async()=>{
+    while(running){
+      const b=next();
+      if(!b.length){if(inflight>0||retry.length){await sleep(300);continue}break}
+      inflight++;
+      try{
+        const r=await fetch('/api/check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode,names:b.map(x=>x.name),proxies:pickN(b.length*2),webhook})});
+        if(!r.ok)throw new Error(r.status);
+        const j=await r.json();
+        for(const x of j.bad||[])cool.set(x.p,Date.now()+(x.c==='429'?120000:600000));
+        j.results.forEach((res,i)=>{
+          if(res.s==='retry'){requeue(b[i]);stats.err++;return}
+          stats.checked++;
+          if(res.s==='taken'){stats.taken++;return}
+          stats.avail++;const text=mode==='vanity'?`discord.gg/${res.name}`:res.name;
+          if(webhook)print('ok',`[AVAILABLE](${text}) -> ${res.hook?'sent to webhook':'webhook failed'}`);else print('ok',`[AVAILABLE](${text})`)
+        });
+        if(j.limited){print('warn','! rate limited with no proxies, backing off 5s');await sleep(5000)}
+      }catch(e){b.forEach(requeue);stats.err++;await sleep(2000)}
+      finally{inflight--}
+      if(delay)await sleep(delay);
+    }
+  };
+  await Promise.all(Array.from({length:threads},worker));
+  clearInterval(tick);running=false;render();print('info',`> done. checked=${stats.checked} available=${stats.avail}`);
+}
+$('go').onclick=run;
+$('stop').onclick=()=>{running=false;print('warn','> stopping...')};
+$('set').onclick=()=>$('dlg').showModal();$('close').onclick=()=>$('dlg').close();
+$('save').onclick=()=>{store('wh',$('wh').value.trim());store('dl',$('dl').value);store('px',$('px').value);custom=parseProxies($('px').value);print('ok',`> settings saved. ${custom.length} custom proxies active`);render();$('dlg').close()};
+$('ref').onclick=loadBase;
+custom=parseProxies($('px').value);
+print('info','Zyx Gen ready. pick a target + list, then run.');
+print('dim','available hits print here in green, or go to your webhook if one is set.');
+render();loadBase();
+</script>
+</body>
+</html>
